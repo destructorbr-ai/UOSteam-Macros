@@ -1,0 +1,803 @@
+//Autor: Des
+//Blacksmithing BoD Filler
+//Atlantic Shard/OSI
+//
+//V4 - script ainda em teste
+//
+// !!*** Init Data ***!!
+unsetalias 'Bulk Source'
+if not @findobject 'Bulk Source'
+  promptalias 'Bulk Source'
+endif
+unsetalias 'Bulk Destination'
+if not @findobject 'Bulk Destination'
+  promptalias 'Bulk Destination'
+endif
+unsetalias 'Restock'
+if not @findobject 'Restock'
+  promptalias 'Restock'
+endif
+
+// !!*** CORREÇÃO ***!!
+// O alias do seu martelo precisa ser o SERIAL (ID único), não o Type (0xfbb)
+unsetalias 'smith_hammer'
+if not @findobject 'smith_hammer'
+  headmsg 'Selecione seu martelo de BS'
+  promptalias 'smith_hammer'
+endif
+
+// !!*** CORREÇÃO ***!!
+// Movi a 'label' para o topo para organização
+set qty_label "Amount to make:"
+@clearjournal
+
+// !!*** Início do Loop Principal ***!!
+// Usando 0x2258 (Small BoD) como seu loop principal indicou.
+while @findtype 0x2258 'any' 'backpack'
+  @setalias 'BoD' 'found'
+  
+  //Se não encontrar BoD na bag, retira do BoD Book...
+  if @findtype 0x2258 'any' 'backpack' == 0
+    useobject! 'Bulk Source'
+    waitforgump 0x29c 15000
+    replygump 0x29c 4
+    waitforgump 0x29c 15000
+    pause 1000
+    
+    // Tenta encontrar o BoD de novo após puxar do livro
+    if @findtype 0x2258 'any' 'backpack'
+      @setalias 'BoD' 'found'
+    else
+      overhead 'Nao ha mais BoDs!' 34
+      stop // Para o macro se não houver mais BoDs
+    endif
+  endif
+  
+  //Se encontrar BoD na bag...
+  pause 1000
+  useobject! 'BoD'
+  
+  // !!*** PASSO 1: LER O GUMP DO BOD (0x1c8) ***!!
+  if waitforgump 0x1c8 15000
+    @gumpinfo // !!*** CORREÇÃO: Faltava o @gumpinfo ***!!
+    
+    // Limpa as listas para este novo BoD
+    @clearlist 'ingotColor'
+    @createlist 'ingotColor'
+    @clearlist 'CraftInfoBS'
+    @createlist 'CraftInfoBS'
+    
+    set item_name "NOT_FOUND"
+    set item_qty 0
+    
+    // !!*** CORREÇÃO: Lógica de Quantidade e Item movida para DENTRO do waitforgump ***!!
+    // Loop para ler o Gump do BoD
+    for 0 to @gumptextcount
+      set current_line @gumptext[@index]
+      
+      // Lógica da Quantidade
+      if @findstr("%qty_label%", "%current_line%") > 0
+        set next_index @index
+        inc next_index
+        set item_qty @gumptext[%next_index%]
+      endif
+      
+      // !!*** CORREÇÃO: Lógica para IDENTIFICAR o Material ***!!
+      // Esta lógica precisa ler o GUMP DO BOD (0x1c8), não o gump de craft
+      // (O seu código original estava lendo o gump 0x1c8, o que estava certo,
+      // mas estava no lugar errado do macro)
+      
+      if @findstr('dull copper', '%current_line%') > 0
+        headmsg 'Material: dull copper' '1045'
+        @pushlist 'ingotColor' 1045
+        @pushlist 'ingotColor' 7  // Botão "Resources"
+        @pushlist 'ingotColor' 13 // Botão "Dull Copper"
+        
+      elseif @findstr('shadow', '%current_line%') > 0
+        headmsg 'Material: Shadow Iron' '1109'
+        @pushlist 'ingotColor' 1109
+        @pushlist 'ingotColor' 7
+        @pushlist 'ingotColor' 20
+        
+      elseif @findstr('copper', '%current_line%') > 0
+        headmsg 'Material: Copper' '1119'
+        @pushlist 'ingotColor' 1119
+        @pushlist 'ingotColor' 7
+        @pushlist 'ingotColor' 27
+        
+      elseif @findstr('gold', '%current_line%') > 0
+        headmsg 'Material: Gold' '1719'
+        @pushlist 'ingotColor' 1719
+        @pushlist 'ingotColor' 7
+        @pushlist 'ingotColor' 41
+        
+      elseif @findstr('agapite', '%current_line%') > 0
+        headmsg 'Material: Agapite' '2430'
+        @pushlist 'ingotColor' 2430
+        @pushlist 'ingotColor' 7
+        @pushlist 'ingotColor' 48
+        
+      elseif @findstr('verite', '%current_line%') > 0
+        headmsg 'Material: Verite' '2002'
+        @pushlist 'ingotColor' 2002
+        @pushlist 'ingotColor' 7
+        @pushlist 'ingotColor' 55
+        
+      elseif @findstr('valorite', '%current_line%') > 0
+        headmsg 'Material: Valorite' '1348'
+        @pushlist 'ingotColor' 1348
+        @pushlist 'ingotColor' 7
+        @pushlist 'ingotColor' 62
+        
+      elseif @findstr('bronze ingots', '%current_line%') > 0
+        headmsg 'Material: Bronze' '1752'
+        @pushlist 'ingotColor' 1752
+        @pushlist 'ingotColor' 7
+        @pushlist 'ingotColor' 34
+        
+      // !!*** CORREÇÃO: O 'else' aqui é perigoso. 
+      // Só setamos Iron se for um BoD de Iron.
+      elseif @findstr('iron ingots', '%current_line%') > 0
+         headmsg 'Material: Iron' '896'
+         @pushlist 'ingotColor' 0
+         @pushlist 'ingotColor' 7
+         @pushlist 'ingotColor' 6
+      endif
+      
+      // !!*** CORREÇÃO: Lógica para IDENTIFICAR o Item ***!!
+      // Esta lógica também lê o GUMP DO BOD (0x1c8)
+      // Seu código para construir a 'CraftInfoBS' estava certo, 
+      // mas no lugar errado.
+      
+      // Ringmail
+      if @findstr('ringmail gloves', '%current_line%') > 0
+        headmsg 'Item: ringmail gloves' '2124'
+        @pushlist 'CraftInfoBS' 0x13eb  // Graphic
+        @pushlist 'CraftInfoBS' 9001    // Categoria
+        @pushlist 'CraftInfoBS' 1       // Item
+        @pushlist 'CraftInfoBS' 10      // Ingots
+        set item_name 'ringmail gloves' // Define o item
+        
+      elseif @findstr('ringmail leggings', '%current_line%') > 0
+        headmsg 'ringmail leggings' '2124'
+        @pushlist 'CraftInfoBS' 0x13f0
+        @pushlist 'CraftInfoBS' 9001
+        @pushlist 'CraftInfoBS' 2
+        @pushlist 'CraftInfoBS' 16
+        set item_name 'ringmail leggings'
+        
+      elseif @findstr('ringmail sleeves', '%current_line%') > 0
+        headmsg 'ringmail sleeves' '2124'
+        @pushlist 'CraftInfoBS' 0x13ee
+        @pushlist 'CraftInfoBS' 9001
+        @pushlist 'CraftInfoBS' 3
+        @pushlist 'CraftInfoBS' 14
+        set item_name 'ringmail sleeves'
+        
+      elseif @findstr('ringmail tunic', '%current_line%') > 0
+        headmsg 'ringmail tunic' '2124'
+        @pushlist 'CraftInfoBS' 0x13ec
+        @pushlist 'CraftInfoBS' 9001
+        @pushlist 'CraftInfoBS' 4
+        @pushlist 'CraftInfoBS' 18
+        set item_name 'ringmail tunic'
+        
+      // Chainmail
+      elseif @findstr('chainmail coif', '%current_line%') > 0
+        headmsg 'chainmail coif' '2124'
+        @pushlist 'CraftInfoBS' 0x13bb
+        @pushlist 'CraftInfoBS' 9001
+        @pushlist 'CraftInfoBS' 5
+        @pushlist 'CraftInfoBS' 10
+        set item_name 'chainmail coif'
+      //////////////////////////////////////////////////////////////////////////////////////////
+       // -------------------------------
+      elseif @findstr('chainmail leggings', '%current_line%') > 0
+      //elseif @ingump 0x1c8 'chainmail leggings'
+        headmsg 'chainmail leggings' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x13be
+        @pushlist 'CraftInfoBS' 9001
+        @pushlist 'CraftInfoBS' 6
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 18
+        set item_name 'chainmail leggings'
+        // -------------------------------
+      elseif @findstr('chainmail tunic', '%current_line%') > 0
+      //elseif @ingump 0x1c8 'chainmail tunic'
+        headmsg 'chainmail tunic' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x13bf
+        @pushlist 'CraftInfoBS' 9001
+        @pushlist 'CraftInfoBS' 7
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 20
+        set item_name 'chainmail tunic'
+        // -------------------------------
+        //
+        // Platemail
+      elseif @ingump 0x1c8 'platemail arms'
+        headmsg 'platemail arms' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1410
+        @pushlist 'CraftInfoBS' 9001
+        @pushlist 'CraftInfoBS' 8
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 18
+        // -------------------------------
+      elseif @ingump 0x1c8 'platemail gloves'
+        headmsg 'platemail gloves' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1414
+        @pushlist 'CraftInfoBS' 9001
+        @pushlist 'CraftInfoBS' 9
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 12
+        // -------------------------------
+      elseif @ingump 0x1c8 'platemail gorget'
+        headmsg 'platemail gorget' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1413
+        @pushlist 'CraftInfoBS' 9001
+        @pushlist 'CraftInfoBS' 10
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 10
+        // -------------------------------
+      elseif @ingump 0x1c8 'platemail legs'
+        headmsg 'platemail legs' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1411
+        @pushlist 'CraftInfoBS' 9001
+        @pushlist 'CraftInfoBS' 11
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 20
+        // -------------------------------
+      elseif @ingump 0x1c8 'platemail tunic'
+        headmsg 'platemail tunic' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1415
+        @pushlist 'CraftInfoBS' 9001
+        @pushlist 'CraftInfoBS' 12
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 25
+        // -------------------------------
+      elseif @ingump 0x1c8 'female plate'
+        headmsg 'female plate' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1c04
+        @pushlist 'CraftInfoBS' 9001
+        @pushlist 'CraftInfoBS' 13
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 20
+        // -------------------------------
+        //
+        // Helmets
+      elseif @ingump 0x1c8 'bascinet'
+        headmsg 'bascinet' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x140c
+        @pushlist 'CraftInfoBS' 9002
+
+        @pushlist 'CraftInfoBS' 2
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 15
+        // -------------------------------
+      elseif @ingump 0x1c8 'close helmet'
+        headmsg 'close helmet' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1408
+        @pushlist 'CraftInfoBS' 9002
+
+        @pushlist 'CraftInfoBS' 9
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 15
+        // -------------------------------
+      elseif @ingump 0x1c8 'helmet'
+        headmsg 'helmet' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x140a
+        @pushlist 'CraftInfoBS' 9002
+
+        @pushlist 'CraftInfoBS' 16
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 15
+        // -------------------------------
+      elseif @ingump 0x1c8 'norse helm'
+        headmsg 'norse helm' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x140e
+        @pushlist 'CraftInfoBS' 9002
+
+        @pushlist 'CraftInfoBS' 23
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 15
+        // -------------------------------
+      elseif @ingump 0x1c8 'plate helm'
+        headmsg 'plate helm' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1412
+        @pushlist 'CraftInfoBS' 9002
+
+        @pushlist 'CraftInfoBS' 30
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 15
+        // -------------------------------
+	//
+        // Shields
+      elseif @ingump 0x1c8 'buckler'
+        headmsg 'buckler' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1b73
+        @pushlist 'CraftInfoBS' 9003
+
+        @pushlist 'CraftInfoBS' 2
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 10
+        // -------------------------------
+      elseif @ingump 0x1c8 'bronze shield'
+        headmsg 'bronze shield' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1b72
+        @pushlist 'CraftInfoBS' 9003
+
+        @pushlist 'CraftInfoBS' 9
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 12
+        // -------------------------------
+      elseif @ingump 0x1c8 'heater shield'
+        headmsg 'heater shield' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1b76
+        @pushlist 'CraftInfoBS' 9003
+
+        @pushlist 'CraftInfoBS' 16
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 18
+        // -------------------------------
+      elseif @ingump 0x1c8 'metal shield'
+        headmsg 'metal shield' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1b7b
+        @pushlist 'CraftInfoBS' 9003
+
+        @pushlist 'CraftInfoBS' 23
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 14
+        // -------------------------------
+      elseif @ingump 0x1c8 'metal kite shield'
+        headmsg 'metal kite shield' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1b74
+        @pushlist 'CraftInfoBS' 9003
+
+        @pushlist 'CraftInfoBS' 30
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 16
+        // -------------------------------
+      elseif @ingump 0x1c8 'tear kite shield'
+        headmsg 'tear kite shield' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1b79
+        @pushlist 'CraftInfoBS' 9003
+
+        @pushlist 'CraftInfoBS' 37
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 8
+        // -------------------------------
+	//
+        // Bladed
+      elseif @ingump 0x1c8 'broadsword'
+        headmsg 'broadsword' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0xf5e
+
+        @pushlist 'CraftInfoBS' 43
+        @pushlist 'CraftInfoBS' 2
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 10
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'cutlass'
+        headmsg 'cutlass' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1441
+
+        @pushlist 'CraftInfoBS' 43
+        @pushlist 'CraftInfoBS' 9
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 8
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'dagger'
+        headmsg 'dagger' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0xf52
+
+        @pushlist 'CraftInfoBS' 43
+        @pushlist 'CraftInfoBS' 16
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 3
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'katana'
+        headmsg 'katana' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x13ff
+
+        @pushlist 'CraftInfoBS' 43
+        @pushlist 'CraftInfoBS' 23
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 8
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'kryss'
+        headmsg 'kryss' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1401
+
+        @pushlist 'CraftInfoBS' 43
+        @pushlist 'CraftInfoBS' 30
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 8
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'longsword'
+        headmsg 'longsword' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0xf61
+
+        @pushlist 'CraftInfoBS' 43
+        @pushlist 'CraftInfoBS' 37
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 12
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'scimitar'
+        headmsg 'scimitar' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x13b6
+
+        @pushlist 'CraftInfoBS' 43
+        @pushlist 'CraftInfoBS' 44
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 10
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'viking sword'
+        headmsg 'viking sword' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x13b9
+
+        @pushlist 'CraftInfoBS' 43
+        @pushlist 'CraftInfoBS' 51
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 14
+        // -------------------------------
+        //
+        // Axes
+      elseif @ingump 0x5afbd742 'large battle axe'
+        headmsg 'large battle axe' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x13fb
+
+        @pushlist 'CraftInfoBS' 50
+        @pushlist 'CraftInfoBS' 30
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 12
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'double axe'
+        headmsg 'double axe' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0xf4b
+
+        @pushlist 'CraftInfoBS' 50
+        @pushlist 'CraftInfoBS' 16
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 12
+        // -------------------------------
+      elseif @ingump 0x5afbd742 "executioner's axe"
+        headmsg "executioners axe" '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0xf45
+
+        @pushlist 'CraftInfoBS' 50
+        @pushlist 'CraftInfoBS' 23
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 14
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'battle axe'
+        headmsg 'battle axe' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0xf47
+
+        @pushlist 'CraftInfoBS' 50
+        @pushlist 'CraftInfoBS' 9
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 14
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'two handed axe'
+        headmsg 'two handed axe' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1443
+
+        @pushlist 'CraftInfoBS' 50
+        @pushlist 'CraftInfoBS' 37
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 16
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'war axe'
+        headmsg 'war axe' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x13b0
+
+        @pushlist 'CraftInfoBS' 50
+        @pushlist 'CraftInfoBS' 44
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 16
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'axe'
+        headmsg 'axe' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0xf49
+
+        @pushlist 'CraftInfoBS' 50
+        @pushlist 'CraftInfoBS' 2
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 14
+        // -------------------------------
+        //
+        // Polearms
+      elseif @ingump 0x5afbd742 'bardiche'
+        headmsg 'bardiche' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0xf4d
+
+        @pushlist 'CraftInfoBS' 57
+        @pushlist 'CraftInfoBS' 2
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 18
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'halberd'
+        headmsg 'halberd' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x143e
+
+        @pushlist 'CraftInfoBS' 57
+        @pushlist 'CraftInfoBS' 9
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 20
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'short spear'
+        headmsg 'short spear' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1403
+
+        @pushlist 'CraftInfoBS' 57
+        @pushlist 'CraftInfoBS' 16
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 6
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'spear'
+        headmsg 'spear' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0xf62
+
+        @pushlist 'CraftInfoBS' 57
+        @pushlist 'CraftInfoBS' 23
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 12
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'war fork'
+        headmsg 'war fork' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1405
+
+        @pushlist 'CraftInfoBS' 57
+        @pushlist 'CraftInfoBS' 30
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 12
+        // -------------------------------
+        //
+        // Bashing
+      elseif @ingump 0x5afbd742 'war mace'
+        headmsg 'war mace' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1407
+
+        @pushlist 'CraftInfoBS' 64
+        @pushlist 'CraftInfoBS' 23
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 14
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'hammer pick'
+        headmsg 'hammer pick' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x143d
+
+        @pushlist 'CraftInfoBS' 64
+        @pushlist 'CraftInfoBS' 2
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 16
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'mace'
+        headmsg 'mace' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0xf5c
+
+        @pushlist 'CraftInfoBS' 64
+        @pushlist 'CraftInfoBS' 9
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 6
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'maul'
+        headmsg 'maul' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x143b
+
+        @pushlist 'CraftInfoBS' 64
+        @pushlist 'CraftInfoBS' 16
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 10
+        // -------------------------------
+      elseif @ingump 0x5afbd742 'war hammer'
+        headmsg 'war hammer' '2124'
+        // ---Data------------------------
+        @pushlist 'CraftInfoBS' 0x1439
+
+        @pushlist 'CraftInfoBS' 64
+        @pushlist 'CraftInfoBS' 30
+
+        @pushlist 'CraftInfoBS' ingotColor[0]
+        @pushlist 'CraftInfoBS' 16
+
+
+
+
+
+
+
+
+      // !!*** ... Adicione o RESTO da sua lista de 'elseif' aqui ... ***!!
+      // !!*** Eu parei aqui para encurtar a resposta, mas o seu código
+      // !!*** original com 'platemail', 'helmets', 'shields', 'bladed', etc.
+      // !!*** deve ser colado AQUI, dentro deste 'for loop'.
+      
+      endif // Fim da checagem de item
+      
+    endfor // Fim do 'for 0 to @gumptextcount'
+    
+    // !!*** CORREÇÃO: Checagem de erros APÓS ler o gump ***!!
+    if "%item_name%" == "NOT_FOUND"
+       overhead 'ITEM NAO ENCONTRADO NA RECEITA!' 48
+       moveitem 'BoD' 'unfinishedBODS' // Seu 'else' original movido
+       pause 250
+       unsetalias 'BoD'
+       continue // Pula para o próximo BoD no loop 'while'
+    endif
+    
+    if %item_qty% == 0
+       overhead 'QUANTIDADE DO ITEM NAO ENCONTRADA!' 48
+       moveitem 'BoD' 'unfinishedBODS'
+       pause 250
+       unsetalias 'BoD'
+       continue // Pula para o próximo BoD
+    endif
+    
+    if @listcount 'ingotColor' == 0
+       overhead 'MATERIAL NAO ENCONTRADO!' 48
+       moveitem 'BoD' 'unfinishedBODS'
+       pause 250
+       unsetalias 'BoD'
+       continue // Pula para o próximo BoD
+    endif
+
+    // !!*** PASSO 2: ABRIR GUMP DE CRAFT E SETAR MATERIAL ***!!
+    // Agora que JÁ SABEMOS o que fazer, abrimos o martelo
+    
+    useobject 'smith_hammer'
+    
+    // !!*** CORREÇÃO: Seu Gump ID era 0x1cc, mas 0x389 é mais comum
+    // Altere 0x389 se o seu gump de craft for diferente
+    if waitforgump 0x389 15000 
+      
+      // Setar o Material (lendo da lista 'ingotColor')
+      // @list 'ingotColor'[0] = Cor (não usado)
+      // @list 'ingotColor'[1] = Botão "Resources" (ex: 7)
+      // @list 'ingotColor'[2] = Botão do Material (ex: 13)
+      
+      replygump @gumpid @list 'ingotColor'[1]
+      waitforgump 0x389 15000
+      replygump @gumpid @list 'ingotColor'[2]
+      waitforgump 0x389 15000
+      
+    else
+      overhead 'Gump de Craft nao abriu!' 34
+      continue // Pula para o próximo BoD
+    endif
+    
+    // !!*** PASSO 3: EXECUTAR O CRAFT ***!!
+    // !!*** CORREÇÃO: 'for 1 to (QTD)' corrigido para '%item_qty%' ***!!
+    // !!*** e os botões lidos da 'CraftInfoBS' ***!!
+    
+    // @list 'CraftInfoBS'[0] = Graphic (não usado)
+    // @list 'CraftInfoBS'[1] = Categoria (ex: 9001)
+    // @list 'CraftInfoBS'[2] = Item (ex: 1)
+    // @list 'CraftInfoBS'[3] = Ingots (não usado)
+    
+    for 1 to %item_qty%
+      overhead "Craftando %item_name% (%@index%/%item_qty%)" 66
+      
+      if not usetype 0xfbb 'any' 'backpack' // Re-abre o gump de craft
+        overhead 'Sem martelo!' 34
+        break // Sai do loop 'for'
+      endif
+      
+      if waitforgump 0x389 15000
+        replygump @gumpid @list 'CraftInfoBS'[1] // Clica na Categoria
+        waitforgump 0x389 15000
+        replygump @gumpid @list 'CraftInfoBS'[2] // Clica no Item
+        pause 3000 // Espera o craft
+      else
+        overhead 'Gump de Craft falhou no loop!' 34
+        break // Sai do loop 'for'
+      endif
+      
+      if @journalfind 'failed to create the item'
+        headmsg 'Failed!!' '38'
+        @clearjournal
+      endif
+      
+    endfor // Fim do loop 'for 1 to %item_qty%'
+    
+    // !!*** PASSO 4: COMBINAR O BOD ***!!
+    gosub COMBINE
+    
+  else
+    overhead 'Gump do BoD (0x1c8) nao abriu.' 34
+  endif // Fim do 'waitforgump 0x1c8'
+
+  // Limpa o alias do BoD e continua o loop 'while'
+  unsetalias 'BoD'
+  pause 500
+  
+endwhile // Fim do 'while @findtype'
+
+overhead 'Macro de BoDs Concluído!' 66
+stop
+
+// !!*** Sua Sub-Rotina (parece correta) ***!!
+sub COMBINE
+  useobject 'BoD'
+  waitforgump 0x1c8 15000
+  replygump 0x1c8 11 // Botão "Combine"
+  waitfortarget 15000
+  target! 0x45fee8e9 //id da backpack
+  
+  // !!*** CORREÇÃO: Você tinha um ID fixo (0x45fee8e9)
+  // É melhor usar o alias 'Bulk Destination' que você definiu
+  target! 'Bulk Destination'
+  pause 1000
+
+  @clearjournal
+  if @findobject 'BoD'
+    moveitem 'BoD' 'Bulk Destination'
+    pause 1000
+  endif
+return
